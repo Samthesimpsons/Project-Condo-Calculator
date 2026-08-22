@@ -20,10 +20,8 @@ const rM = LOAN_RATE / 12;
 const factor = Math.pow(1 + rM, TERM_MONTHS);
 const MONTHLY_PAYMENT = (LOAN * rM * factor) / (factor - 1); // ~4,534
 
-const sgd = (n) =>
-  new Intl.NumberFormat("en-SG", { style: "currency", currency: "SGD", maximumFractionDigits: 0 }).format(n);
-const sgd2 = (n) =>
-  new Intl.NumberFormat("en-SG", { style: "currency", currency: "SGD", maximumFractionDigits: 0 }).format(Math.round(n));
+const sgdFmt = new Intl.NumberFormat("en-SG", { style: "currency", currency: "SGD", maximumFractionDigits: 0 });
+const sgd = (n) => (Number.isFinite(n) ? sgdFmt.format(n) : "—");
 
 function ssdRate(t) {
   if (t <= 12) return 0.12;
@@ -63,6 +61,18 @@ function cpfRefund(t) {
   const principal = CPF_INITIAL + CPF_MONTHLY * t;
   return { total: lump + annuity, principal, interest: lump + annuity - principal };
 }
+// Costs to recover after holding t months, plus the gross-up divisor
+// (commission & SSD are charged on the sale price itself).
+function costModel(t, taxMo, legalSell, commRate) {
+  const holding = (MAINT_INS + Number(taxMo || 0)) * t;
+  const interest = cumInterest(t);
+  const numerator = PP + BUYING_COSTS + holding + interest + Number(legalSell || 0);
+  const sr = ssdRate(t);
+  const denom = 1 - commRate - sr;
+  return { holding, interest, numerator, sr, denom };
+}
+// denom <= 0 means commission + SSD eat the whole price: no breakeven exists.
+const grossUp = (numerator, denom) => (denom > 0 ? numerator / denom : NaN);
 
 export default function App() {
   const [t, setT] = useState(37);
@@ -76,17 +86,12 @@ export default function App() {
   const commRate = (commPct / 100) * 1.09; // + 9% GST
 
   const calc = useMemo(() => {
-    const holding = (MAINT_INS + Number(taxMo || 0)) * t;
-    const interest = cumInterest(t);
-    const sr = ssdRate(t);
-    const numerator = PP + BUYING_COSTS + holding + interest + Number(legalSell || 0);
-    const denom = 1 - commRate - sr;
-    const breakeven = numerator / denom;
-    return { holding, interest, sr, numerator, breakeven, bal: balance(t), cpf: cpfRefund(t) };
+    const model = costModel(t, taxMo, legalSell, commRate);
+    return { ...model, breakeven: grossUp(model.numerator, model.denom), bal: balance(t), cpf: cpfRefund(t) };
   }, [t, taxMo, legalSell, commRate]);
 
-  const price = parseFloat(priceStr.replace(/[^0-9.]/g, ""));
-  const hasPrice = !isNaN(price) && price > 0;
+  const price = Number(priceStr.replace(/[,\s$]/g, ""));
+  const hasPrice = Number.isFinite(price) && price > 0;
   const sale = useMemo(() => {
     if (!hasPrice) return null;
     const ssd = calc.sr * price;
@@ -102,17 +107,16 @@ export default function App() {
     const r = Number(targetPct || 0) / 100;
     const grow = returnMode === "compound" ? Math.pow(1 + r, years) - 1 : r * years;
     const profitNeeded = equity * grow;
-    const reqPrice = (calc.numerator + profitNeeded) / (1 - commRate - calc.sr);
+    const reqPrice = grossUp(calc.numerator + profitNeeded, calc.denom);
     return { equity, years, profitNeeded, reqPrice };
   }, [t, targetPct, returnMode, calc, commRate]);
 
   const chartData = useMemo(() => {
     const arr = [];
-    for (let m = 6; m <= 60; m++) {
-      const holding = (MAINT_INS + Number(taxMo || 0)) * m;
-      const interest = cumInterest(m);
-      const num = PP + BUYING_COSTS + holding + interest + Number(legalSell || 0);
-      arr.push({ m, be: Math.round(num / (1 - commRate - ssdRate(m))) });
+    for (let m = 1; m <= 60; m++) {
+      const model = costModel(m, taxMo, legalSell, commRate);
+      const be = grossUp(model.numerator, model.denom);
+      arr.push({ m, be: Number.isFinite(be) ? Math.round(be) : null });
     }
     return arr;
   }, [taxMo, legalSell, commRate]);
@@ -122,8 +126,6 @@ export default function App() {
 
   return (
     <div style={styles.wrap}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=IBM+Plex+Mono:wght@400;500;600&display=swap');`}</style>
-
       <div style={styles.card}>
         <header style={styles.header}>
           <div style={styles.kicker}>SINGAPORE PRIVATE CONDO · RESALE LEDGER</div>
@@ -158,9 +160,11 @@ export default function App() {
         {/* Headline */}
         <section style={styles.headline}>
           <div style={styles.headlineLabel}>BREAKEVEN SALE PRICE</div>
-          <div style={styles.headlineNum}>{sgd2(calc.breakeven)}</div>
+          <div style={styles.headlineNum}>{sgd(calc.breakeven)}</div>
           <div style={styles.headlineSub}>
-            {gain >= 0 ? "+" : ""}{sgd2(gain)} over your {sgd(PP)} purchase ({gainPct.toFixed(1)}%) just to break even
+            {Number.isFinite(gain)
+              ? <>{gain >= 0 ? "+" : ""}{sgd(gain)} over your {sgd(PP)} purchase ({gainPct.toFixed(1)}%) just to break even</>
+              : "commission + SSD are ≥ 100% of the sale price — no breakeven price exists"}
           </div>
         </section>
 
@@ -174,7 +178,7 @@ export default function App() {
           <Row k="Sale legal fee" v={Number(legalSell || 0)} />
           <Row k="Subtotal to recover" v={calc.numerator} bold />
           <div style={styles.note}>
-            ÷ (1 − {commPct}%×1.09 commission − {(calc.sr*100).toFixed(0)}% SSD) grosses this up to the price above,
+            ÷ (1 − {Number(commPct || 0)}%×1.09 commission − {(calc.sr*100).toFixed(0)}% SSD) grosses this up to the price above,
             because commission &amp; SSD are charged on the sale price itself.
           </div>
         </section>
@@ -212,8 +216,8 @@ export default function App() {
                 <Row k={`− CPF refund (incl. $${Math.round(calc.cpf.interest).toLocaleString()} interest)`} v={-calc.cpf.total} />
                 <Row k="Liquid cash in hand" v={sale.liquid} bold color="#1a1a17" />
                 <div style={styles.cpfNote}>
-                  The {sgd2(calc.cpf.total)} CPF refund returns to your CPF account — still yours.
-                  Your total realised wealth ≈ liquid cash + CPF refund = {sgd2(sale.liquid + calc.cpf.total)}.
+                  The {sgd(calc.cpf.total)} CPF refund returns to your CPF account — still yours.
+                  Your total realised wealth ≈ liquid cash + CPF refund = {sgd(sale.liquid + calc.cpf.total)}.
                 </div>
               </div>
             </div>
@@ -237,9 +241,9 @@ export default function App() {
 
           <div style={styles.headline}>
             <div style={styles.headlineLabel}>SELL FOR AT LEAST</div>
-            <div style={styles.headlineNum}>{sgd2(target.reqPrice)}</div>
+            <div style={styles.headlineNum}>{sgd(target.reqPrice)}</div>
             <div style={styles.headlineSub}>
-              to earn {targetPct}%/yr ({returnMode}) on {sgd2(target.equity)} upfront capital over {target.years.toFixed(1)} yrs
+              to earn {targetPct}%/yr ({returnMode}) on {sgd(target.equity)} upfront capital over {target.years.toFixed(1)} yrs
             </div>
           </div>
 
@@ -249,7 +253,7 @@ export default function App() {
           <Row k="Required sale price" v={target.reqPrice} bold color="#1c5d4e" />
           <Row k="— gain over your purchase price" v={target.reqPrice - PP} />
           <div style={styles.note}>
-            Return is measured on the {sgd2(target.equity)} you put in upfront (down payment + stamp duty, valuation &amp; legal).
+            Return is measured on the {sgd(target.equity)} you put in upfront (down payment + stamp duty, valuation &amp; legal).
             Monthly mortgage &amp; maintenance are treated as carrying costs — already netted out of the profit figure — not as
             additional invested capital. SSD &amp; commission for this holding period are applied to the higher price too.
           </div>
@@ -265,7 +269,7 @@ export default function App() {
             <ResponsiveContainer>
               <LineChart data={chartData} margin={{ top: 10, right: 16, left: 8, bottom: 4 }}>
                 <CartesianGrid stroke="#e3ddd0" strokeDasharray="2 4" />
-                <ReferenceArea x1={6} x2={12} fill="#7a1f2b" fillOpacity={0.06} />
+                <ReferenceArea x1={1} x2={12} fill="#7a1f2b" fillOpacity={0.06} />
                 <ReferenceArea x1={12} x2={24} fill="#7a1f2b" fillOpacity={0.04} />
                 <ReferenceArea x1={24} x2={36} fill="#7a1f2b" fillOpacity={0.02} />
                 <XAxis dataKey="m" tick={{ fontSize: 11, fontFamily: "IBM Plex Mono", fill: "#6b6456" }}
@@ -273,7 +277,7 @@ export default function App() {
                 <YAxis tickFormatter={(v) => `${(v/1e6).toFixed(2)}M`} domain={["auto","auto"]}
                   tick={{ fontSize: 11, fontFamily: "IBM Plex Mono", fill: "#6b6456" }} width={52} />
                 <Tooltip
-                  formatter={(v) => [sgd2(v), "Breakeven"]}
+                  formatter={(v) => [sgd(v), "Breakeven"]}
                   labelFormatter={(m) => `${m} months · ~${dateLabel(m)} · SSD ${(ssdRate(m)*100).toFixed(0)}%`}
                   contentStyle={{ fontFamily: "IBM Plex Mono", fontSize: 12, borderRadius: 8, border: "1px solid #d8d0c0" }}
                 />
@@ -303,7 +307,7 @@ function Row({ k, v, bold, color }) {
     <div style={{ ...styles.row, ...(bold ? styles.rowBold : {}) }}>
       <span style={styles.rowK}>{k}</span>
       <span style={{ ...styles.rowV, color: color || (bold ? "#1a1a17" : "#3a352c") }}>
-        {sgd2(v)}
+        {sgd(v)}
       </span>
     </div>
   );
