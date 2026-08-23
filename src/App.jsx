@@ -66,16 +66,16 @@ function cpfRefund(t) {
 }
 // Income received by month t, at face value — the same nominal treatment as the
 // mortgage and holding costs it offsets in those months.
-function income(t) {
-  const n = Math.max(0, Math.min(t - INCOME_START + 1, INCOME_MONTHS)); // payments received
+function income(t, months) {
+  const n = Math.max(0, Math.min(t - INCOME_START + 1, months)); // payments received
   return { n, total: INCOME_MONTHLY * n };
 }
 // Costs to recover after holding t months, plus the gross-up divisor
 // (commission & SSD are charged on the sale price itself).
-function costModel(t, taxMo, legalSell, commRate) {
+function costModel(t, taxMo, legalSell, commRate, incomeMonths) {
   const holding = (MAINT_INS + Number(taxMo || 0)) * t;
   const interest = cumInterest(t);
-  const inc = income(t);
+  const inc = income(t, incomeMonths);
   const numerator = PP + BUYING_COSTS + holding + interest + Number(legalSell || 0) - inc.total;
   const sr = ssdRate(t);
   const denom = 1 - commRate - sr;
@@ -92,13 +92,15 @@ export default function App() {
   const [priceStr, setPriceStr] = useState("");
   const [targetPct, setTargetPct] = useState(5);
   const [returnMode, setReturnMode] = useState("compound"); // compound | simple
+  const [extendRent, setExtendRent] = useState(false); // +12 months of income
+  const incomeMonths = INCOME_MONTHS + (extendRent ? 12 : 0);
 
   const commRate = (commPct / 100) * 1.09; // + 9% GST
 
   const calc = useMemo(() => {
-    const model = costModel(t, taxMo, legalSell, commRate);
+    const model = costModel(t, taxMo, legalSell, commRate, incomeMonths);
     return { ...model, breakeven: grossUp(model.numerator, model.denom), bal: balance(t), cpf: cpfRefund(t) };
-  }, [t, taxMo, legalSell, commRate]);
+  }, [t, taxMo, legalSell, commRate, incomeMonths]);
 
   const price = Number(priceStr.replace(/[,\s$]/g, ""));
   const hasPrice = Number.isFinite(price) && price > 0;
@@ -124,12 +126,12 @@ export default function App() {
   const chartData = useMemo(() => {
     const arr = [];
     for (let m = 1; m <= 60; m++) {
-      const model = costModel(m, taxMo, legalSell, commRate);
+      const model = costModel(m, taxMo, legalSell, commRate, incomeMonths);
       const be = grossUp(model.numerator, model.denom);
       arr.push({ m, be: Number.isFinite(be) ? Math.round(be) : null });
     }
     return arr;
-  }, [taxMo, legalSell, commRate]);
+  }, [taxMo, legalSell, commRate, incomeMonths]);
 
   const gain = calc.breakeven - PP;
   const gainPct = (gain / PP) * 100;
@@ -164,6 +166,15 @@ export default function App() {
             <Field label="Agent commission %" value={commPct} onChange={setCommPct} suffix="% +GST" />
             <Field label="Sale legal fee" value={legalSell} onChange={setLegalSell} prefix="$" />
             <Field label="Property tax / month" value={taxMo} onChange={setTaxMo} prefix="$" />
+          </div>
+          <div style={styles.rentRow}>
+            <span style={styles.fieldLabel}>Income $4,200/mo from May 2025 for</span>
+            <div style={styles.toggleWrap}>
+              <button onClick={() => setExtendRent(false)}
+                style={{ ...styles.toggle, ...(!extendRent ? styles.toggleOn : {}) }}>2 years</button>
+              <button onClick={() => setExtendRent(true)}
+                style={{ ...styles.toggle, ...(extendRent ? styles.toggleOn : {}) }}>3 years</button>
+            </div>
           </div>
         </section>
 
@@ -307,7 +318,7 @@ export default function App() {
         <footer style={styles.footer}>
           <strong>Assumptions to confirm:</strong> SSD clock starts from your OTP acceptance date (may be 1–2 months before Feb 2025);
           property tax, sale legal fee and commission are adjustable above and currently estimates;
-          CPF interest compounded monthly at 2.5%; $4,200/month income May 2025 – Apr 2027 (24 payments) is credited at face value,
+          CPF interest compounded monthly at 2.5%; $4,200/month income from May 2025 for 2 years (or 3 with the toggle) is credited at face value,
           matching the nominal treatment of mortgage and holding costs; SSD on higher of price or market value.
           This is a calculation tool, not financial advice.
         </footer>
@@ -358,6 +369,7 @@ const styles = {
   ssdBadge: { display: "inline-block", marginTop: 12, color: "#f6f2e9", fontSize: 11.5, fontWeight: 600,
     padding: "5px 12px", borderRadius: 20, letterSpacing: 0.3 },
   inputGrid: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginTop: 6 },
+  rentRow: { display: "flex", alignItems: "center", gap: 12, marginTop: 14, flexWrap: "wrap" },
   field: { display: "flex", flexDirection: "column", gap: 5 },
   fieldLabel: { fontSize: 10.5, color: "#9a8f76", letterSpacing: 0.3 },
   fieldInputWrap: { display: "flex", alignItems: "center", background: "#fff", border: "1px solid #ddd4c2",
