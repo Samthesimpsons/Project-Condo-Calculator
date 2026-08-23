@@ -15,6 +15,9 @@ const LOAN_RATE = 0.025;       // 2.5% p.a. fixed
 const CPF_RATE = 0.025;        // OA accrued-interest rate
 const TERM_MONTHS = 360;       // 30 years
 const START = { y: 2025, m: 1 }; // Feb 2025 (0-indexed month 1)
+const INCOME_MONTHLY = 4_200;  // income received each month
+const INCOME_START = 3;        // first payment May 2025 = 3 months after START
+const INCOME_MONTHS = 24;      // 2 years: May 2025 – Apr 2027
 
 const rM = LOAN_RATE / 12;
 const factor = Math.pow(1 + rM, TERM_MONTHS);
@@ -61,15 +64,22 @@ function cpfRefund(t) {
   const principal = CPF_INITIAL + CPF_MONTHLY * t;
   return { total: lump + annuity, principal, interest: lump + annuity - principal };
 }
+// Income received by month t, at face value — the same nominal treatment as the
+// mortgage and holding costs it offsets in those months.
+function income(t) {
+  const n = Math.max(0, Math.min(t - INCOME_START + 1, INCOME_MONTHS)); // payments received
+  return { n, total: INCOME_MONTHLY * n };
+}
 // Costs to recover after holding t months, plus the gross-up divisor
 // (commission & SSD are charged on the sale price itself).
 function costModel(t, taxMo, legalSell, commRate) {
   const holding = (MAINT_INS + Number(taxMo || 0)) * t;
   const interest = cumInterest(t);
-  const numerator = PP + BUYING_COSTS + holding + interest + Number(legalSell || 0);
+  const inc = income(t);
+  const numerator = PP + BUYING_COSTS + holding + interest + Number(legalSell || 0) - inc.total;
   const sr = ssdRate(t);
   const denom = 1 - commRate - sr;
-  return { holding, interest, numerator, sr, denom };
+  return { holding, interest, income: inc, numerator, sr, denom };
 }
 // denom <= 0 means commission + SSD eat the whole price: no breakeven exists.
 const grossUp = (numerator, denom) => (denom > 0 ? numerator / denom : NaN);
@@ -96,8 +106,8 @@ export default function App() {
     if (!hasPrice) return null;
     const ssd = calc.sr * price;
     const selling = commRate * price + Number(legalSell || 0);
-    const profit = price - PP - BUYING_COSTS - calc.holding - calc.interest - selling - ssd;
-    const liquid = price - calc.bal - selling - ssd - calc.cpf.total;
+    const profit = price - PP - BUYING_COSTS - calc.holding - calc.interest + calc.income.total - selling - ssd;
+    const liquid = price - calc.bal - selling - ssd - calc.cpf.total + calc.income.total;
     return { ssd, selling, profit, liquid };
   }, [hasPrice, price, calc, commRate, legalSell]);
 
@@ -176,6 +186,7 @@ export default function App() {
           <Row k={`Holding costs · ${t} mo (maint+ins $${MAINT_INS.toFixed(0)} + tax $${Number(taxMo||0)})/mo`} v={calc.holding} />
           <Row k={`Mortgage interest paid over ${t} mo`} v={calc.interest} />
           <Row k="Sale legal fee" v={Number(legalSell || 0)} />
+          <Row k={`− Income received · ${calc.income.n} × $${INCOME_MONTHLY.toLocaleString()}/mo`} v={-calc.income.total} />
           <Row k="Subtotal to recover" v={calc.numerator} bold />
           <div style={styles.note}>
             ÷ (1 − {Number(commPct || 0)}%×1.09 commission − {(calc.sr*100).toFixed(0)}% SSD) grosses this up to the price above,
@@ -203,6 +214,7 @@ export default function App() {
                 <Row k="Sale price" v={price} />
                 <Row k="− Purchase + buying costs" v={-(PP + BUYING_COSTS)} />
                 <Row k="− Holding + interest" v={-(calc.holding + calc.interest)} />
+                <Row k="+ Income received" v={calc.income.total} />
                 <Row k={`− Selling (comm + legal)`} v={-sale.selling} />
                 <Row k={`− SSD @ ${(calc.sr*100).toFixed(0)}%`} v={-sale.ssd} />
                 <Row k="Net profit" v={sale.profit} bold
@@ -214,6 +226,7 @@ export default function App() {
                 <Row k="− Outstanding loan repaid" v={-calc.bal} />
                 <Row k="− Selling costs + SSD" v={-(sale.selling + sale.ssd)} />
                 <Row k={`− CPF refund (incl. $${Math.round(calc.cpf.interest).toLocaleString()} interest)`} v={-calc.cpf.total} />
+                <Row k="+ Income received" v={calc.income.total} />
                 <Row k="Liquid cash in hand" v={sale.liquid} bold color="#1a1a17" />
                 <div style={styles.cpfNote}>
                   The {sgd(calc.cpf.total)} CPF refund returns to your CPF account — still yours.
@@ -294,7 +307,8 @@ export default function App() {
         <footer style={styles.footer}>
           <strong>Assumptions to confirm:</strong> SSD clock starts from your OTP acceptance date (may be 1–2 months before Feb 2025);
           property tax, sale legal fee and commission are adjustable above and currently estimates;
-          CPF interest compounded monthly at 2.5%; no rental income assumed; SSD on higher of price or market value.
+          CPF interest compounded monthly at 2.5%; $4,200/month income May 2025 – Apr 2027 (24 payments) is credited at face value,
+          matching the nominal treatment of mortgage and holding costs; SSD on higher of price or market value.
           This is a calculation tool, not financial advice.
         </footer>
       </div>
