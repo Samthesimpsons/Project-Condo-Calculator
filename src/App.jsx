@@ -18,6 +18,12 @@ const START = { y: 2025, m: 1 }; // Feb 2025 (0-indexed month 1)
 const INCOME_MONTHLY = 4_200;  // income received each month
 const INCOME_START = 3;        // first payment May 2025 = 3 months after START
 const INCOME_MONTHS = 24;      // 2 years: May 2025 – Apr 2027
+// Extra loans that paid part of the down payment, repaid by fixed monthly installments
+const EXTRA_LOANS = [
+  { principal: 134_200, rate: 0.026, payment: 2_000 },
+  { principal: 100_000, rate: 0, payment: 4_000 },
+];
+const EXTRA_TOTAL = EXTRA_LOANS.reduce((sum, l) => sum + l.principal, 0); // 234,200
 
 const rM = LOAN_RATE / 12;
 const factor = Math.pow(1 + rM, TERM_MONTHS);
@@ -70,16 +76,34 @@ function income(t, months) {
   const n = Math.max(0, Math.min(t - INCOME_START + 1, months)); // payments received
   return { n, total: INCOME_MONTHLY * n };
 }
+// Extra loans after t installments (one per month held, like the mortgage).
+// Interest accrues monthly; the last installment is only what is left.
+function extraLoans(t) {
+  let paid = 0, interest = 0, balance = 0;
+  for (const { principal, rate, payment } of EXTRA_LOANS) {
+    let bal = principal;
+    for (let k = 0; k < t && bal > 0; k++) {
+      const i = (bal * rate) / 12;
+      const pay = Math.min(payment, bal + i);
+      bal = bal + i - pay;
+      paid += pay;
+      interest += i;
+    }
+    balance += bal;
+  }
+  return { paid, interest, balance };
+}
 // Costs to recover after holding t months, plus the gross-up divisor
 // (commission & SSD are charged on the sale price itself).
 function costModel(t, taxMo, legalSell, commRate, incomeMonths) {
   const holding = (MAINT_INS + Number(taxMo || 0)) * t;
   const interest = cumInterest(t);
   const inc = income(t, incomeMonths);
-  const numerator = PP + BUYING_COSTS + holding + interest + Number(legalSell || 0) - inc.total;
+  const extra = extraLoans(t); // only the interest is a cost; principal is repaid from the sale
+  const numerator = PP + BUYING_COSTS + holding + interest + extra.interest + Number(legalSell || 0) - inc.total;
   const sr = ssdRate(t);
   const denom = 1 - commRate - sr;
-  return { holding, interest, income: inc, numerator, sr, denom };
+  return { holding, interest, income: inc, extra, numerator, sr, denom };
 }
 // denom <= 0 means commission + SSD eat the whole price: no breakeven exists.
 const grossUp = (numerator, denom) => (denom > 0 ? numerator / denom : NaN);
@@ -108,13 +132,13 @@ export default function App() {
     if (!hasPrice) return null;
     const ssd = calc.sr * price;
     const selling = commRate * price + Number(legalSell || 0);
-    const profit = price - PP - BUYING_COSTS - calc.holding - calc.interest + calc.income.total - selling - ssd;
-    const liquid = price - calc.bal - selling - ssd - calc.cpf.total;
+    const profit = price - PP - BUYING_COSTS - calc.holding - calc.interest - calc.extra.interest + calc.income.total - selling - ssd;
+    const liquid = price - calc.bal - calc.extra.balance - selling - ssd - calc.cpf.total;
     return { ssd, selling, profit, liquid };
   }, [hasPrice, price, calc, commRate, legalSell]);
 
   const target = useMemo(() => {
-    const equity = (PP - LOAN) + BUYING_COSTS; // upfront cash + CPF: down payment + buying costs
+    const equity = (PP - LOAN) + BUYING_COSTS - EXTRA_TOTAL; // upfront cash + CPF: down payment + buying costs − extra loans
     const years = t / 12;
     const r = Number(targetPct || 0) / 100;
     const grow = returnMode === "compound" ? Math.pow(1 + r, years) - 1 : r * years;
@@ -145,6 +169,7 @@ export default function App() {
           <p style={styles.sub}>
             The sale price at which your economic profit is exactly zero, for any chosen holding period.
             Purchased {sgd(PP)} · {sgd(LOAN)} loan @ 2.5% · financing from Feb 2025.
+            Extra loans of $134,200 @ 2.6% and $100,000 @ 0% paid part of the down payment.
           </p>
         </header>
 
@@ -196,6 +221,7 @@ export default function App() {
           <Row k="Buying costs (BSD $46,100 · valuation $491 · legal $2,800)" v={BUYING_COSTS} />
           <Row k={`Holding costs · ${t} mo (maint+ins $${MAINT_INS.toFixed(0)} + tax $${Number(taxMo||0)})/mo`} v={calc.holding} />
           <Row k={`Mortgage interest paid over ${t} mo`} v={calc.interest} />
+          <Row k={`Extra-loan interest paid over ${t} mo (2.6% loan; the 0% loan costs nothing)`} v={calc.extra.interest} />
           <Row k="Sale legal fee" v={Number(legalSell || 0)} />
           <Row k={`− Income received · ${calc.income.n} × $${INCOME_MONTHLY.toLocaleString()}/mo`} v={-calc.income.total} />
           <Row k="Subtotal to recover" v={calc.numerator} bold />
@@ -225,6 +251,7 @@ export default function App() {
                 <Row k="Sale price" v={price} />
                 <Row k="− Purchase + buying costs" v={-(PP + BUYING_COSTS)} />
                 <Row k="− Holding + interest" v={-(calc.holding + calc.interest)} />
+                <Row k="− Extra-loan interest" v={-calc.extra.interest} />
                 <Row k="+ Income received" v={calc.income.total} />
                 <Row k={`− Selling (comm + legal)`} v={-sale.selling} />
                 <Row k={`− SSD @ ${(calc.sr*100).toFixed(0)}%`} v={-sale.ssd} />
@@ -234,7 +261,8 @@ export default function App() {
               <div style={styles.saleCol}>
                 <div style={styles.colTitle}>CASH AT COMPLETION (where money goes)</div>
                 <Row k="Sale price" v={price} />
-                <Row k="− Outstanding loan repaid" v={-calc.bal} />
+                <Row k="− Bank loan repaid" v={-calc.bal} />
+                <Row k="− Extra loans repaid (unpaid balance)" v={-calc.extra.balance} />
                 <Row k="− Selling costs + SSD" v={-(sale.selling + sale.ssd)} />
                 <Row k={`− CPF refund (incl. $${Math.round(calc.cpf.interest).toLocaleString()} interest)`} v={-calc.cpf.total} />
                 <Row k="Liquid cash in hand" v={sale.liquid} bold color="#1a1a17" />
@@ -270,13 +298,14 @@ export default function App() {
             </div>
           </div>
 
-          <Row k="Upfront capital invested (down payment + buying costs)" v={target.equity} />
+          <Row k="Upfront capital invested (down payment + buying costs − extra loans)" v={target.equity} />
           <Row k={`Target net profit (${returnMode}, ${target.years.toFixed(1)} yrs)`} v={target.profitNeeded} />
           <Row k="Breakeven price (this holding period)" v={calc.breakeven} />
           <Row k="Required sale price" v={target.reqPrice} bold color="#1c5d4e" />
           <Row k="— gain over your purchase price" v={target.reqPrice - PP} />
           <div style={styles.note}>
-            Return is measured on the {sgd(target.equity)} you put in upfront (down payment + stamp duty, valuation &amp; legal).
+            Return is measured on the {sgd(target.equity)} you put in upfront (down payment + stamp duty, valuation &amp; legal,
+            minus the {sgd(EXTRA_TOTAL)} that the extra loans paid).
             Monthly mortgage &amp; maintenance are treated as carrying costs — already netted out of the profit figure — not as
             additional invested capital. SSD &amp; commission for this holding period are applied to the higher price too.
           </div>
@@ -318,7 +347,9 @@ export default function App() {
           <strong>Assumptions to confirm:</strong> SSD clock starts from your OTP acceptance date (may be 1–2 months before Feb 2025);
           property tax, sale legal fee and commission are adjustable above and currently estimates;
           CPF interest compounded monthly at 2.5%; $4,200/month income from May 2025 for 2 years (or 3 with the toggle) is credited at face value,
-          matching the nominal treatment of mortgage and holding costs; SSD on higher of price or market value.
+          matching the nominal treatment of mortgage and holding costs;
+          extra loans ($134,200 @ 2.6% at $2,000/mo, $100,000 @ 0% at $4,000/mo) start their installments with the mortgage,
+          only their interest is a cost, and any unpaid balance is repaid from the sale; SSD on higher of price or market value.
           This is a calculation tool, not financial advice.
         </footer>
       </div>
