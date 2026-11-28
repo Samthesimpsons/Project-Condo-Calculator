@@ -18,4 +18,4 @@ pnpm run preview      # serve the production build locally
 pnpm run audit        # report known vulnerabilities (moderate and above)
 ```
 
-Dependency lifecycle scripts are blocked (`ignore-scripts=true` in `.npmrc`, plus pnpm v10's empty `pnpm.onlyBuiltDependencies` allowlist in `package.json`). Vet any package before adding it to the allowlist.
+Dependency lifecycle scripts are blocked. pnpm 10+ blocks them by default and runs them only for allowlisted packages. pnpm 10 reads the empty `pnpm.onlyBuiltDependencies` allowlist in `package.json`. pnpm 11 ignores that field and uses `allowBuilds` in `pnpm-workspace.yaml`. `ignore-scripts=true` in `.npmrc` protects npm users. pnpm 11 does not read that setting from `.npmrc`. Vet any package before you allow its build scripts.
