@@ -109,7 +109,7 @@ export default function App() {
     const ssd = calc.sr * price;
     const selling = commRate * price + Number(legalSell || 0);
     const profit = price - PP - BUYING_COSTS - calc.holding - calc.interest + calc.income.total - selling - ssd;
-    const liquid = price - calc.bal - selling - ssd - calc.cpf.total + calc.income.total;
+    const liquid = price - calc.bal - selling - ssd - calc.cpf.total;
     return { ssd, selling, profit, liquid };
   }, [hasPrice, price, calc, commRate, legalSell]);
 
@@ -237,7 +237,6 @@ export default function App() {
                 <Row k="− Outstanding loan repaid" v={-calc.bal} />
                 <Row k="− Selling costs + SSD" v={-(sale.selling + sale.ssd)} />
                 <Row k={`− CPF refund (incl. $${Math.round(calc.cpf.interest).toLocaleString()} interest)`} v={-calc.cpf.total} />
-                <Row k="+ Income received" v={calc.income.total} />
                 <Row k="Liquid cash in hand" v={sale.liquid} bold color="#1a1a17" />
                 <div style={styles.cpfNote}>
                   The {sgd(calc.cpf.total)} CPF refund returns to your CPF account — still yours.
