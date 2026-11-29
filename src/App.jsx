@@ -229,9 +229,13 @@ export default function App() {
           <Row k="Sale legal fee" v={Number(legalSell || 0)} />
           <Row k={`− Income received · ${calc.income.n} × $${INCOME_MONTHLY.toLocaleString()}/mo`} v={-calc.income.total} />
           <Row k="Subtotal to recover" v={calc.numerator} bold />
+          <Row k={`+ Commission (${Number(commPct || 0)}% + 9% GST) on the breakeven price`} v={commRate * calc.breakeven} />
+          <Row k={`+ SSD (${(calc.sr*100).toFixed(0)}%) on the breakeven price`} v={calc.sr * calc.breakeven} />
+          <Row k="Breakeven sale price" v={calc.breakeven} bold />
           <div style={styles.note}>
-            ÷ (1 − {Number(commPct || 0)}%×1.09 commission − {(calc.sr*100).toFixed(0)}% SSD) grosses this up to the price above,
-            because commission &amp; SSD are charged on the sale price itself.
+            Commission and SSD are a percentage of the sale price, so they are added last.
+            The breakeven price must also cover the commission and SSD on itself:
+            breakeven = subtotal ÷ (1 − {Number(commPct || 0)}%×1.09 commission − {(calc.sr*100).toFixed(0)}% SSD).
           </div>
         </section>
 
