@@ -277,7 +277,7 @@ export default function App() {
               <Row k="− Extra loans repaid (unpaid balance)" v={-calc.extra.balance} />
               <Row k="− Selling costs + SSD" v={-(sale.selling + sale.ssd)} />
               <Row k={`− CPF refund (incl. $${Math.round(calc.cpf.interest).toLocaleString()} interest)`} v={-calc.cpf.total} />
-              <Row k="Liquid cash in hand" v={sale.liquid} highlight />
+              <Row k="Net liquid cash back" v={sale.liquid} highlight />
               <Row k="− Initial cash at purchase" v={-OWN_CASH} highlight />
               <Row k="Liquid cash − initial cash" v={sale.liquid - OWN_CASH} bold />
               <Row k="− Extra-loan installments paid" v={-calc.extra.paid} />
