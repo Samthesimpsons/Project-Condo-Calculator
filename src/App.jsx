@@ -18,10 +18,11 @@ const START = { y: 2025, m: 1 }; // Feb 2025 (0-indexed month 1)
 const INCOME_MONTHLY = 4_200;  // income received each month
 const INCOME_START = 3;        // first payment May 2025 = 3 months after START
 const INCOME_MONTHS = 24;      // 2 years: May 2025 – Apr 2027
-// Extra loans that paid part of the down payment, repaid by fixed monthly installments
+// Extra loans that paid part of the down payment, repaid by fixed monthly installments.
+// start = month of the first installment, in months after START (interest starts then too).
 const EXTRA_LOANS = [
-  { principal: 134_200, rate: 0.026, payment: 2_000 },
-  { principal: 100_000, rate: 0, payment: 4_000 },
+  { principal: 134_200, rate: 0.026, payment: 2_000, start: 9 }, // Nov 2025
+  { principal: 100_000, rate: 0, payment: 4_000, start: 3 },     // May 2025
 ];
 const EXTRA_TOTAL = EXTRA_LOANS.reduce((sum, l) => sum + l.principal, 0); // 234,200
 
@@ -76,13 +77,14 @@ function income(t, months) {
   const n = Math.max(0, Math.min(t - INCOME_START + 1, months)); // payments received
   return { n, total: INCOME_MONTHLY * n };
 }
-// Extra loans after t installments (one per month held, like the mortgage).
+// Extra loans by month t: one installment per month from each loan's start month.
 // Interest accrues monthly; the last installment is only what is left.
 function extraLoans(t) {
   let paid = 0, interest = 0, balance = 0;
-  for (const { principal, rate, payment } of EXTRA_LOANS) {
+  for (const { principal, rate, payment, start } of EXTRA_LOANS) {
+    const n = Math.max(0, t - start + 1); // installments made by month t
     let bal = principal;
-    for (let k = 0; k < t && bal > 0; k++) {
+    for (let k = 0; k < n && bal > 0; k++) {
       const i = (bal * rate) / 12;
       const pay = Math.min(payment, bal + i);
       bal = bal + i - pay;
@@ -349,8 +351,8 @@ export default function App() {
           property tax, sale legal fee and commission are adjustable above and currently estimates;
           CPF interest compounded monthly at 2.5%; $4,200/month income from May 2025 for 2 years (or 3 with the toggle) is credited at face value,
           matching the nominal treatment of mortgage and holding costs;
-          extra loans ($134,200 @ 2.6% at $2,000/mo, $100,000 @ 0% at $4,000/mo) start their installments with the mortgage,
-          only their interest is a cost, and any unpaid balance is repaid from the sale; SSD on higher of price or market value.
+          extra loans ($134,200 @ 2.6% at $2,000/mo from Nov 2025, $100,000 @ 0% at $4,000/mo from May 2025)
+          accrue interest from their first installment, only their interest is a cost, and any unpaid balance is repaid from the sale; SSD on higher of price or market value.
           This is a calculation tool, not financial advice.
         </footer>
       </div>
