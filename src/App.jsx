@@ -140,16 +140,12 @@ export default function App() {
   // The same profit, traced as money in and out of your pocket (CPF counts as yours).
   const ledger = useMemo(() => {
     if (!sale) return null;
-    const netRent = calc.income.total - calc.extra.paid;
     const ownCash = PP - LOAN + BUYING_COSTS - CPF_INITIAL - EXTRA_TOTAL;
-    const mortgagePaid = MONTHLY_PAYMENT * t;
-    const putIn = ownCash + CPF_INITIAL + mortgagePaid + calc.holding;
-    const proceeds = price - calc.bal - calc.extra.balance - sale.selling - sale.ssd;
     const cashTopUp = (MONTHLY_PAYMENT - CPF_MONTHLY) * t; // mortgage paid in cash, not CPF
     const fromLiquid = sale.liquid - ownCash - calc.extra.paid - cashTopUp - calc.holding
       + calc.income.total + calc.cpf.interest;
-    return { netRent, ownCash, mortgagePaid, putIn, proceeds, profit: netRent - putIn + proceeds, cashTopUp, fromLiquid };
-  }, [sale, calc, price, t]);
+    return { ownCash, cashTopUp, fromLiquid };
+  }, [sale, calc, t]);
 
   const chartData = useMemo(() => {
     const arr = [];
@@ -283,42 +279,12 @@ export default function App() {
           )}
         </section>
 
-        {/* Profit at sale, traced through your pocket */}
+        {/* Profit at sale, from liquid cash in hand */}
         <section style={styles.section}>
           <h2 style={styles.h2}>Profit at sale, with the extra loans</h2>
-          {!ledger && <div style={styles.note}>Enter a sale price above to see every dollar in and out.</div>}
+          {!ledger && <div style={styles.note}>Enter a sale price above to see your profit at sale.</div>}
           {ledger && (
             <>
-              <div style={styles.colTitle}>RENT VS EXTRA-LOAN INSTALLMENTS</div>
-              <Row k={`+ Rent received · ${calc.income.n} × $${INCOME_MONTHLY.toLocaleString()}/mo`} v={calc.income.total} />
-              <Row k="− Extra-loan installments paid ($2,000 + $4,000/mo)" v={-calc.extra.paid} />
-              <Row k="Net rent after installments" v={ledger.netRent} bold />
-
-              <div style={{ ...styles.colTitle, marginTop: 14 }}>MONEY YOU PUT IN</div>
-              <Row k="− Own cash at purchase (down payment + buying costs − CPF − extra loans)" v={-ledger.ownCash} />
-              <Row k="− CPF at purchase" v={-CPF_INITIAL} />
-              <Row k={`− Mortgage payments · ${t} × $${Math.round(MONTHLY_PAYMENT).toLocaleString()} (CPF $${CPF_MONTHLY.toLocaleString()} + cash $${Math.round(MONTHLY_PAYMENT - CPF_MONTHLY).toLocaleString()})`} v={-ledger.mortgagePaid} />
-              <Row k={`− Holding costs · ${t} mo`} v={-calc.holding} />
-              <Row k="Total you put in" v={-ledger.putIn} bold />
-
-              <div style={{ ...styles.colTitle, marginTop: 14 }}>AT SALE</div>
-              <Row k="Sale price" v={price} />
-              <Row k="− Bank loan repaid" v={-calc.bal} />
-              <Row k="− Extra loans repaid (unpaid balance)" v={-calc.extra.balance} />
-              <Row k="− Selling costs + SSD" v={-(sale.selling + sale.ssd)} />
-              <Row k="Proceeds (liquid cash + CPF refund)" v={ledger.proceeds} bold />
-
-              <Row k="Net profit (sum of the three subtotals)" v={ledger.profit} bold
-                color={ledger.profit >= 0 ? "#1c5d4e" : "#7a1f2b"} />
-              <div style={styles.note}>
-                This is the same net profit as in the section above, traced through your pocket.
-                Installments and mortgage payments are mostly principal.
-                Each dollar of principal you repay lowers the balance that the sale repays, so it cancels out.
-                Only interest is a real cost: the extra loans cost {sgd(calc.extra.interest)} in interest by this month.
-                CPF counts as your money on both sides: what you paid in, and the refund to your CPF account.
-              </div>
-
-              <div style={{ ...styles.colTitle, marginTop: 18 }}>THE SAME PROFIT, STARTING FROM LIQUID CASH</div>
               <Row k="Liquid cash in hand" v={sale.liquid} />
               <Row k="− Initial cash at purchase" v={-ledger.ownCash} />
               <Row k="Liquid cash − initial cash" v={sale.liquid - ledger.ownCash} bold />
