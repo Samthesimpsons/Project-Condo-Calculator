@@ -132,9 +132,8 @@ export default function App() {
     if (!hasPrice) return null;
     const ssd = calc.sr * price;
     const selling = commRate * price + Number(legalSell || 0);
-    const profit = price - PP - BUYING_COSTS - calc.holding - calc.interest - calc.extra.interest + calc.income.total - selling - ssd;
     const liquid = price - calc.bal - calc.extra.balance - selling - ssd - calc.cpf.total;
-    return { ssd, selling, profit, liquid };
+    return { ssd, selling, liquid };
   }, [hasPrice, price, calc, commRate, legalSell]);
 
   // The same profit, traced as money in and out of your pocket (CPF counts as yours).
@@ -248,44 +247,15 @@ export default function App() {
             />
           </div>
 
-          {sale && (
-            <div style={styles.saleGrid}>
-              <div style={styles.saleCol}>
-                <div style={styles.colTitle}>ECONOMIC PROFIT (are you ahead?)</div>
-                <Row k="Sale price" v={price} />
-                <Row k="− Purchase + buying costs" v={-(PP + BUYING_COSTS)} />
-                <Row k="− Holding + interest" v={-(calc.holding + calc.interest)} />
-                <Row k="− Extra-loan interest" v={-calc.extra.interest} />
-                <Row k="+ Income received" v={calc.income.total} />
-                <Row k={`− Selling (comm + legal)`} v={-sale.selling} />
-                <Row k={`− SSD @ ${(calc.sr*100).toFixed(0)}%`} v={-sale.ssd} />
-                <Row k="Net profit" v={sale.profit} bold
-                  color={sale.profit >= 0 ? "#1c5d4e" : "#7a1f2b"} />
-              </div>
-              <div style={styles.saleCol}>
-                <div style={styles.colTitle}>CASH AT COMPLETION (where money goes)</div>
-                <Row k="Sale price" v={price} />
-                <Row k="− Bank loan repaid" v={-calc.bal} />
-                <Row k="− Extra loans repaid (unpaid balance)" v={-calc.extra.balance} />
-                <Row k="− Selling costs + SSD" v={-(sale.selling + sale.ssd)} />
-                <Row k={`− CPF refund (incl. $${Math.round(calc.cpf.interest).toLocaleString()} interest)`} v={-calc.cpf.total} />
-                <Row k="Liquid cash in hand" v={sale.liquid} bold color="#1a1a17" />
-                <div style={styles.cpfNote}>
-                  The {sgd(calc.cpf.total)} CPF refund returns to your CPF account — still yours.
-                  Your total realised wealth ≈ liquid cash + CPF refund = {sgd(sale.liquid + calc.cpf.total)}.
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Profit at sale, from liquid cash in hand */}
-        <section style={styles.section}>
-          <h2 style={styles.h2}>Profit at sale, with the extra loans</h2>
-          {!ledger && <div style={styles.note}>Enter a sale price above to see your profit at sale.</div>}
+          {/* Cash at completion, then on to net profit */}
           {ledger && (
-            <>
-              <Row k="Liquid cash in hand" v={sale.liquid} />
+            <div style={{ marginTop: 16 }}>
+              <Row k="Sale price" v={price} />
+              <Row k="− Bank loan repaid" v={-calc.bal} />
+              <Row k="− Extra loans repaid (unpaid balance)" v={-calc.extra.balance} />
+              <Row k="− Selling costs + SSD" v={-(sale.selling + sale.ssd)} />
+              <Row k={`− CPF refund (incl. $${Math.round(calc.cpf.interest).toLocaleString()} interest)`} v={-calc.cpf.total} />
+              <Row k="Liquid cash in hand" v={sale.liquid} bold />
               <Row k="− Initial cash at purchase" v={-ledger.ownCash} />
               <Row k="Liquid cash − initial cash" v={sale.liquid - ledger.ownCash} bold />
               <Row k="− Extra-loan installments paid" v={-calc.extra.paid} />
@@ -295,12 +265,16 @@ export default function App() {
               <Row k="+ CPF interest (returns to your CPF account)" v={calc.cpf.interest} />
               <Row k="Net profit" v={ledger.fromLiquid} bold
                 color={ledger.fromLiquid >= 0 ? "#1c5d4e" : "#7a1f2b"} />
+              <div style={styles.cpfNote}>
+                The {sgd(calc.cpf.total)} CPF refund returns to your CPF account — still yours.
+                Your total realised wealth ≈ liquid cash + CPF refund = {sgd(sale.liquid + calc.cpf.total)}.
+              </div>
               <div style={styles.note}>
                 Liquid cash minus initial cash is not your profit.
                 It leaves out the cash that you paid and received while you held the condo.
                 The CPF you put in comes back in the CPF refund, so only its interest remains.
               </div>
-            </>
+            </div>
           )}
         </section>
 
@@ -417,9 +391,6 @@ const styles = {
   dollar: { fontSize: 18, color: "#9a8f76", fontFamily: "'Fraunces', serif" },
   priceInput: { border: "none", outline: "none", width: "100%", padding: "12px 8px", fontSize: 20,
     fontFamily: "'Fraunces', serif", fontWeight: 600, background: "transparent", color: "#1a1a17" },
-  saleGrid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 22, marginTop: 16 },
-  saleCol: {},
-  colTitle: { fontSize: 10.5, letterSpacing: 1, color: "#9a8f76", fontWeight: 600, marginBottom: 6 },
   cpfNote: { fontSize: 10.5, color: "#9a8f76", marginTop: 8, lineHeight: 1.5, fontStyle: "italic" },
   chartNote: { fontSize: 11.5, color: "#9a8f76", marginBottom: 10, fontStyle: "italic" },
   toggleWrap: { display: "flex", border: "1px solid #ddd4c2", borderRadius: 7, overflow: "hidden", height: 37 },
