@@ -145,7 +145,10 @@ export default function App() {
     const mortgagePaid = MONTHLY_PAYMENT * t;
     const putIn = ownCash + CPF_INITIAL + mortgagePaid + calc.holding;
     const proceeds = price - calc.bal - calc.extra.balance - sale.selling - sale.ssd;
-    return { netRent, ownCash, mortgagePaid, putIn, proceeds, profit: netRent - putIn + proceeds };
+    const cashTopUp = (MONTHLY_PAYMENT - CPF_MONTHLY) * t; // mortgage paid in cash, not CPF
+    const fromLiquid = sale.liquid - ownCash - calc.extra.paid - cashTopUp - calc.holding
+      + calc.income.total + calc.cpf.interest;
+    return { netRent, ownCash, mortgagePaid, putIn, proceeds, profit: netRent - putIn + proceeds, cashTopUp, fromLiquid };
   }, [sale, calc, price, t]);
 
   const chartData = useMemo(() => {
@@ -309,6 +312,23 @@ export default function App() {
                 Each dollar of principal you repay lowers the balance that the sale repays, so it cancels out.
                 Only interest is a real cost: the extra loans cost {sgd(calc.extra.interest)} in interest by this month.
                 CPF counts as your money on both sides: what you paid in, and the refund to your CPF account.
+              </div>
+
+              <div style={{ ...styles.colTitle, marginTop: 18 }}>THE SAME PROFIT, STARTING FROM LIQUID CASH</div>
+              <Row k="Liquid cash in hand" v={sale.liquid} />
+              <Row k="− Initial cash at purchase" v={-ledger.ownCash} />
+              <Row k="Liquid cash − initial cash" v={sale.liquid - ledger.ownCash} bold />
+              <Row k="− Extra-loan installments paid" v={-calc.extra.paid} />
+              <Row k={`− Mortgage payments in cash · ${t} × $${Math.round(MONTHLY_PAYMENT - CPF_MONTHLY).toLocaleString()}`} v={-ledger.cashTopUp} />
+              <Row k={`− Holding costs · ${t} mo`} v={-calc.holding} />
+              <Row k="+ Rent received" v={calc.income.total} />
+              <Row k="+ CPF interest (returns to your CPF account)" v={calc.cpf.interest} />
+              <Row k="Net profit" v={ledger.fromLiquid} bold
+                color={ledger.fromLiquid >= 0 ? "#1c5d4e" : "#7a1f2b"} />
+              <div style={styles.note}>
+                Liquid cash minus initial cash is not your profit.
+                It leaves out the cash that you paid and received while you held the condo.
+                The CPF you put in comes back in the CPF refund, so only its interest remains.
               </div>
             </>
           )}
