@@ -1,6 +1,6 @@
 # Condo Breakeven Calculator
 
-An interactive calculator for the **resale economics of a Singapore private condominium**. It computes the breakeven sale price for any holding period, models a specific sale price, and solves for the price needed to hit a target annual return — accounting for SSD, agent commission (plus GST), mortgage interest, holding costs, CPF refunds with accrued interest, and legal fees.
+An interactive calculator for the **resale economics of a Singapore private condominium**. It computes the breakeven sale price for any holding period and models a specific sale price — accounting for SSD, agent commission (plus GST), mortgage interest, holding costs, CPF refunds with accrued interest, and legal fees.
 
 > This is a calculation tool, not financial advice.
 

@@ -114,8 +114,6 @@ export default function App() {
   const [legalSell, setLegalSell] = useState(3000);
   const [taxMo, setTaxMo] = useState(200);
   const [priceStr, setPriceStr] = useState("");
-  const [targetPct, setTargetPct] = useState(5);
-  const [returnMode, setReturnMode] = useState("compound"); // compound | simple
   const [extendRent, setExtendRent] = useState(false); // +12 months of income
   const incomeMonths = INCOME_MONTHS + (extendRent ? 12 : 0);
 
@@ -147,16 +145,6 @@ export default function App() {
     const proceeds = price - calc.bal - calc.extra.balance - sale.selling - sale.ssd;
     return { netRent, ownCash, mortgagePaid, putIn, proceeds, profit: netRent - putIn + proceeds };
   }, [sale, calc, price, t]);
-
-  const target = useMemo(() => {
-    const equity = (PP - LOAN) + BUYING_COSTS - EXTRA_TOTAL; // upfront cash + CPF: down payment + buying costs − extra loans
-    const years = t / 12;
-    const r = Number(targetPct || 0) / 100;
-    const grow = returnMode === "compound" ? Math.pow(1 + r, years) - 1 : r * years;
-    const profitNeeded = equity * grow;
-    const reqPrice = grossUp(calc.numerator + profitNeeded, calc.denom);
-    return { equity, years, profitNeeded, reqPrice };
-  }, [t, targetPct, returnMode, calc, commRate]);
 
   const chartData = useMemo(() => {
     const arr = [];
@@ -324,42 +312,6 @@ export default function App() {
           )}
         </section>
 
-        {/* Target return */}
-        <section style={styles.section}>
-          <h2 style={styles.h2}>Sell-price for a target annual return</h2>
-          <div style={styles.targetControls}>
-            <div style={{ flex: "0 0 180px" }}>
-              <Field label="Target return / year" value={targetPct} onChange={setTargetPct} suffix="%" />
-            </div>
-            <div style={styles.toggleWrap}>
-              <button onClick={() => setReturnMode("compound")}
-                style={{ ...styles.toggle, ...(returnMode === "compound" ? styles.toggleOn : {}) }}>Compound</button>
-              <button onClick={() => setReturnMode("simple")}
-                style={{ ...styles.toggle, ...(returnMode === "simple" ? styles.toggleOn : {}) }}>Simple</button>
-            </div>
-          </div>
-
-          <div style={styles.headline}>
-            <div style={styles.headlineLabel}>SELL FOR AT LEAST</div>
-            <div style={styles.headlineNum}>{sgd(target.reqPrice)}</div>
-            <div style={styles.headlineSub}>
-              to earn {targetPct}%/yr ({returnMode}) on {sgd(target.equity)} upfront capital over {target.years.toFixed(1)} yrs
-            </div>
-          </div>
-
-          <Row k="Upfront capital invested (down payment + buying costs − extra loans)" v={target.equity} />
-          <Row k={`Target net profit (${returnMode}, ${target.years.toFixed(1)} yrs)`} v={target.profitNeeded} />
-          <Row k="Breakeven price (this holding period)" v={calc.breakeven} />
-          <Row k="Required sale price" v={target.reqPrice} bold color="#1c5d4e" />
-          <Row k="— gain over your purchase price" v={target.reqPrice - PP} />
-          <div style={styles.note}>
-            Return is measured on the {sgd(target.equity)} you put in upfront (down payment + stamp duty, valuation &amp; legal,
-            minus the {sgd(EXTRA_TOTAL)} that the extra loans paid).
-            Monthly mortgage &amp; maintenance are treated as carrying costs — already netted out of the profit figure — not as
-            additional invested capital. SSD &amp; commission for this holding period are applied to the higher price too.
-          </div>
-        </section>
-
         {/* Chart */}
         <section style={styles.section}>
           <h2 style={styles.h2}>Breakeven price by holding period</h2>
@@ -478,7 +430,6 @@ const styles = {
   colTitle: { fontSize: 10.5, letterSpacing: 1, color: "#9a8f76", fontWeight: 600, marginBottom: 6 },
   cpfNote: { fontSize: 10.5, color: "#9a8f76", marginTop: 8, lineHeight: 1.5, fontStyle: "italic" },
   chartNote: { fontSize: 11.5, color: "#9a8f76", marginBottom: 10, fontStyle: "italic" },
-  targetControls: { display: "flex", gap: 16, alignItems: "flex-end", marginBottom: 16, flexWrap: "wrap" },
   toggleWrap: { display: "flex", border: "1px solid #ddd4c2", borderRadius: 7, overflow: "hidden", height: 37 },
   toggle: { border: "none", background: "#fff", padding: "0 18px", fontSize: 12,
     fontFamily: "'IBM Plex Mono', monospace", color: "#6b6456", cursor: "pointer" },
