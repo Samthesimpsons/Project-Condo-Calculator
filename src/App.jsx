@@ -255,15 +255,15 @@ export default function App() {
               <Row k="− Extra loans repaid (unpaid balance)" v={-calc.extra.balance} />
               <Row k="− Selling costs + SSD" v={-(sale.selling + sale.ssd)} />
               <Row k={`− CPF refund (incl. $${Math.round(calc.cpf.interest).toLocaleString()} interest)`} v={-calc.cpf.total} />
-              <Row k="Liquid cash in hand" v={sale.liquid} bold />
-              <Row k="− Initial cash at purchase" v={-ledger.ownCash} />
+              <Row k="Liquid cash in hand" v={sale.liquid} highlight />
+              <Row k="− Initial cash at purchase" v={-ledger.ownCash} highlight />
               <Row k="Liquid cash − initial cash" v={sale.liquid - ledger.ownCash} bold />
               <Row k="− Extra-loan installments paid" v={-calc.extra.paid} />
               <Row k={`− Mortgage payments in cash · ${t} × $${Math.round(MONTHLY_PAYMENT - CPF_MONTHLY).toLocaleString()}`} v={-ledger.cashTopUp} />
               <Row k={`− Holding costs · ${t} mo`} v={-calc.holding} />
               <Row k="+ Rent received" v={calc.income.total} />
               <Row k="+ CPF interest (returns to your CPF account)" v={calc.cpf.interest} />
-              <Row k="Net profit" v={ledger.fromLiquid} bold
+              <Row k="Net profit" v={ledger.fromLiquid} highlight
                 color={ledger.fromLiquid >= 0 ? "#1c5d4e" : "#7a1f2b"} />
               <div style={styles.cpfNote}>
                 The {sgd(calc.cpf.total)} CPF refund returns to your CPF account — still yours.
@@ -324,11 +324,12 @@ export default function App() {
   );
 }
 
-function Row({ k, v, bold, color }) {
+function Row({ k, v, bold, color, highlight }) {
   return (
-    <div style={{ ...styles.row, ...(bold ? styles.rowBold : {}) }}>
-      <span style={styles.rowK}>{k}</span>
-      <span style={{ ...styles.rowV, color: color || (bold ? "#1a1a17" : "#3a352c") }}>
+    <div style={{ ...styles.row, ...(bold ? styles.rowBold : {}), ...(highlight ? styles.rowHighlight : {}) }}>
+      <span style={{ ...styles.rowK, ...(highlight ? { color: "#1a1a17" } : {}) }}>{k}</span>
+      <span style={{ ...styles.rowV, ...(highlight ? { fontWeight: 700 } : {}),
+        color: color || (bold || highlight ? "#1a1a17" : "#3a352c") }}>
         {sgd(v)}
       </span>
     </div>
@@ -383,6 +384,8 @@ const styles = {
     borderBottom: "1px solid #e0d8c6", paddingBottom: 6 },
   row: { display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "5px 0", fontSize: 12.5, gap: 14 },
   rowBold: { borderTop: "1px solid #e0d8c6", marginTop: 4, paddingTop: 9, fontWeight: 600, fontSize: 13.5 },
+  rowHighlight: { background: "#ebe2cf", borderLeft: "3px solid #7a1f2b", borderRadius: 6,
+    padding: "9px 10px", margin: "6px 0", fontWeight: 600, fontSize: 14 },
   rowK: { color: "#6b6456", flex: 1 },
   rowV: { fontWeight: 500, whiteSpace: "nowrap" },
   note: { fontSize: 11, color: "#9a8f76", marginTop: 10, lineHeight: 1.5, fontStyle: "italic" },
