@@ -32,7 +32,7 @@ const MONTHLY_PAYMENT = (LOAN * rM * factor) / (factor - 1); // ~4,534
 
 const sgdFmt = new Intl.NumberFormat("en-SG", { style: "currency", currency: "SGD", maximumFractionDigits: 0 });
 const sgd = (n) => (Number.isFinite(n) ? sgdFmt.format(n) : "—");
-const pctYr = (n) => (Number.isFinite(n) ? `${(n * 100).toFixed(1)}% / yr` : "—");
+const pctYr = (n) => (Number.isFinite(n) ? `${(n * 100).toFixed(1).replace(/^-0\.0$/, "0.0")}% / yr` : "—");
 
 function ssdRate(t) {
   if (t <= 12) return 0.12;
