@@ -25,6 +25,8 @@ const EXTRA_LOANS = [
   { principal: 100_000, rate: 0, payment: 4_000, start: 3 },     // May 2025
 ];
 const EXTRA_TOTAL = EXTRA_LOANS.reduce((sum, l) => sum + l.principal, 0); // 234,200
+const OWN_CASH = PP - LOAN + BUYING_COSTS - CPF_INITIAL - EXTRA_TOTAL; // initial cash at purchase
+const RETURN_MIN = -20, RETURN_MAX = 60; // % per year, range of the return slider
 
 const rM = LOAN_RATE / 12;
 const factor = Math.pow(1 + rM, TERM_MONTHS);
@@ -140,14 +142,23 @@ export default function App() {
   // The same profit, traced as money in and out of your pocket (CPF counts as yours).
   const ledger = useMemo(() => {
     if (!sale) return null;
-    const ownCash = PP - LOAN + BUYING_COSTS - CPF_INITIAL - EXTRA_TOTAL;
     const cashTopUp = (MONTHLY_PAYMENT - CPF_MONTHLY) * t; // mortgage paid in cash, not CPF
-    const fromLiquid = sale.liquid - ownCash - calc.extra.paid - cashTopUp - calc.holding
+    const fromLiquid = sale.liquid - OWN_CASH - calc.extra.paid - cashTopUp - calc.holding
       + calc.income.total + calc.cpf.interest;
     // Compound annual return on the initial cash; NaN (shown as —) if the loss exceeds that cash.
-    const ror = Math.pow(1 + fromLiquid / ownCash, 12 / t) - 1;
-    return { ownCash, cashTopUp, fromLiquid, ror };
+    const ror = Math.pow(1 + fromLiquid / OWN_CASH, 12 / t) - 1;
+    return { cashTopUp, fromLiquid, ror };
   }, [sale, calc, t]);
+
+  // Return slider → sale price. Net profit = price × denom − numerator, so solve for the price.
+  const setReturn = (pct) => {
+    const profitNeeded = OWN_CASH * (Math.pow(1 + pct / 100, t / 12) - 1);
+    const p = grossUp(calc.numerator + profitNeeded, calc.denom);
+    if (Number.isFinite(p)) setPriceStr(String(Math.round(p)));
+  };
+  // Price → slider position: the current return, clamped to the slider range.
+  const returnPos = !ledger ? 0
+    : Number.isFinite(ledger.ror) ? Math.min(RETURN_MAX, Math.max(RETURN_MIN, ledger.ror * 100)) : RETURN_MIN;
 
   const chartData = useMemo(() => {
     const arr = [];
@@ -249,6 +260,14 @@ export default function App() {
               onChange={(e) => setPriceStr(e.target.value)}
             />
           </div>
+          <div style={{ ...styles.sliderRow, marginTop: 16 }}>
+            <div style={styles.sliderHead}>
+              <span style={styles.label}>or set the annual return on initial cash</span>
+              <span style={styles.bigMonth}>{ledger ? pctYr(ledger.ror) : "—"}</span>
+            </div>
+            <input type="range" min={RETURN_MIN} max={RETURN_MAX} step={0.5} value={returnPos}
+              onChange={(e) => setReturn(Number(e.target.value))} style={styles.slider} />
+          </div>
 
           {/* Cash at completion, then on to net profit */}
           {ledger && (
@@ -259,8 +278,8 @@ export default function App() {
               <Row k="− Selling costs + SSD" v={-(sale.selling + sale.ssd)} />
               <Row k={`− CPF refund (incl. $${Math.round(calc.cpf.interest).toLocaleString()} interest)`} v={-calc.cpf.total} />
               <Row k="Liquid cash in hand" v={sale.liquid} highlight />
-              <Row k="− Initial cash at purchase" v={-ledger.ownCash} highlight />
-              <Row k="Liquid cash − initial cash" v={sale.liquid - ledger.ownCash} bold />
+              <Row k="− Initial cash at purchase" v={-OWN_CASH} highlight />
+              <Row k="Liquid cash − initial cash" v={sale.liquid - OWN_CASH} bold />
               <Row k="− Extra-loan installments paid" v={-calc.extra.paid} />
               <Row k={`− Mortgage payments in cash · ${t} × $${Math.round(MONTHLY_PAYMENT - CPF_MONTHLY).toLocaleString()}`} v={-ledger.cashTopUp} />
               <Row k={`− Holding costs · ${t} mo`} v={-calc.holding} />
