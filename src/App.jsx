@@ -32,6 +32,7 @@ const MONTHLY_PAYMENT = (LOAN * rM * factor) / (factor - 1); // ~4,534
 
 const sgdFmt = new Intl.NumberFormat("en-SG", { style: "currency", currency: "SGD", maximumFractionDigits: 0 });
 const sgd = (n) => (Number.isFinite(n) ? sgdFmt.format(n) : "—");
+const pctYr = (n) => (Number.isFinite(n) ? `${(n * 100).toFixed(1)}% / yr` : "—");
 
 function ssdRate(t) {
   if (t <= 12) return 0.12;
@@ -143,7 +144,9 @@ export default function App() {
     const cashTopUp = (MONTHLY_PAYMENT - CPF_MONTHLY) * t; // mortgage paid in cash, not CPF
     const fromLiquid = sale.liquid - ownCash - calc.extra.paid - cashTopUp - calc.holding
       + calc.income.total + calc.cpf.interest;
-    return { ownCash, cashTopUp, fromLiquid };
+    // Compound annual return on the initial cash; NaN (shown as —) if the loss exceeds that cash.
+    const ror = Math.pow(1 + fromLiquid / ownCash, 12 / t) - 1;
+    return { ownCash, cashTopUp, fromLiquid, ror };
   }, [sale, calc, t]);
 
   const chartData = useMemo(() => {
@@ -265,6 +268,8 @@ export default function App() {
               <Row k="+ CPF interest (returns to your CPF account)" v={calc.cpf.interest} />
               <Row k="Net profit" v={ledger.fromLiquid} highlight
                 color={ledger.fromLiquid >= 0 ? "#1c5d4e" : "#7a1f2b"} />
+              <Row k={`Annual return on initial cash (compound, ${(t / 12).toFixed(1)} yrs)`} v={ledger.ror} fmt={pctYr} highlight
+                color={ledger.fromLiquid >= 0 ? "#1c5d4e" : "#7a1f2b"} />
               <div style={styles.cpfNote}>
                 The {sgd(calc.cpf.total)} CPF refund returns to your CPF account — still yours.
                 Your total realised wealth ≈ liquid cash + CPF refund = {sgd(sale.liquid + calc.cpf.total)}.
@@ -324,13 +329,13 @@ export default function App() {
   );
 }
 
-function Row({ k, v, bold, color, highlight }) {
+function Row({ k, v, bold, color, highlight, fmt = sgd }) {
   return (
     <div style={{ ...styles.row, ...(bold ? styles.rowBold : {}), ...(highlight ? styles.rowHighlight : {}) }}>
       <span style={{ ...styles.rowK, ...(highlight ? { color: "#1a1a17" } : {}) }}>{k}</span>
       <span style={{ ...styles.rowV, ...(highlight ? { fontWeight: 700 } : {}),
         color: color || (bold || highlight ? "#1a1a17" : "#3a352c") }}>
-        {sgd(v)}
+        {fmt(v)}
       </span>
     </div>
   );
