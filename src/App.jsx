@@ -18,6 +18,8 @@ const START = { y: 2025, m: 1 }; // Feb 2025 (0-indexed month 1)
 const INCOME_MONTHLY = 4_200;  // income received each month
 const INCOME_START = 3;        // first payment May 2025 = 3 months after START
 const INCOME_MONTHS = 24;      // 2 years: May 2025 – Apr 2027
+const INCOME_EXT_MONTHLY = 4_100; // income each month in the optional third year
+const INCOME_EXT_MONTHS = 12;     // third year: May 2027 – Apr 2028
 // Extra loans that paid part of the down payment, repaid by fixed monthly installments.
 // start = month of the first installment, in months after START (interest starts then too).
 const EXTRA_LOANS = [
@@ -78,7 +80,9 @@ function cpfRefund(t) {
 // mortgage and holding costs it offsets in those months.
 function income(t, months) {
   const n = Math.max(0, Math.min(t - INCOME_START + 1, months)); // payments received
-  return { n, total: INCOME_MONTHLY * n };
+  const n1 = Math.min(n, INCOME_MONTHS); // payments at INCOME_MONTHLY
+  const n2 = n - n1;                     // payments at INCOME_EXT_MONTHLY
+  return { n1, n2, total: INCOME_MONTHLY * n1 + INCOME_EXT_MONTHLY * n2 };
 }
 // Extra loans by month t: one installment per month from each loan's start month.
 // Interest accrues monthly; the last installment is only what is left.
@@ -120,7 +124,7 @@ export default function App() {
   const [taxMo, setTaxMo] = useState(200);
   const [priceStr, setPriceStr] = useState("");
   const [extendRent, setExtendRent] = useState(false); // +12 months of income
-  const incomeMonths = INCOME_MONTHS + (extendRent ? 12 : 0);
+  const incomeMonths = INCOME_MONTHS + (extendRent ? INCOME_EXT_MONTHS : 0);
 
   const commRate = (commPct / 100) * 1.09; // + 9% GST
 
@@ -206,7 +210,7 @@ export default function App() {
             <Field label="Property tax / month" value={taxMo} onChange={setTaxMo} prefix="$" />
           </div>
           <div style={styles.rentRow}>
-            <span style={styles.fieldLabel}>Income $4,200/mo from May 2025 for</span>
+            <span style={styles.fieldLabel}>Income $4,200/mo from May 2025 (year 3: $4,100/mo) for</span>
             <div style={styles.toggleWrap}>
               <button onClick={() => setExtendRent(false)}
                 style={{ ...styles.toggle, ...(!extendRent ? styles.toggleOn : {}) }}>2 years</button>
@@ -236,7 +240,7 @@ export default function App() {
           <Row k={`Mortgage interest paid over ${t} mo`} v={calc.interest} />
           <Row k={`Extra-loan interest paid over ${t} mo (2.6% loan; the 0% loan costs nothing)`} v={calc.extra.interest} />
           <Row k="Sale legal fee" v={Number(legalSell || 0)} />
-          <Row k={`− Income received · ${calc.income.n} × $${INCOME_MONTHLY.toLocaleString()}/mo`} v={-calc.income.total} />
+          <Row k={`− Income received · ${calc.income.n1} × $${INCOME_MONTHLY.toLocaleString()}/mo${calc.income.n2 ? ` + ${calc.income.n2} × $${INCOME_EXT_MONTHLY.toLocaleString()}/mo` : ""}`} v={-calc.income.total} />
           <Row k="Subtotal to recover" v={calc.numerator} bold />
           <Row k={`+ Commission (${Number(commPct || 0)}% + 9% GST) on the breakeven price`} v={commRate * calc.breakeven} />
           <Row k={`+ SSD (${(calc.sr*100).toFixed(0)}%) on the breakeven price`} v={calc.sr * calc.breakeven} />
@@ -337,7 +341,7 @@ export default function App() {
         <footer style={styles.footer}>
           <strong>Assumptions to confirm:</strong> SSD clock starts from your OTP acceptance date (may be 1–2 months before Feb 2025);
           property tax, sale legal fee and commission are adjustable above and currently estimates;
-          CPF interest compounded monthly at 2.5%; $4,200/month income from May 2025 for 2 years (or 3 with the toggle) is credited at face value,
+          CPF interest compounded monthly at 2.5%; $4,200/month income from May 2025 for 2 years (plus a third year at $4,100/month with the toggle) is credited at face value,
           matching the nominal treatment of mortgage and holding costs;
           extra loans ($134,200 @ 2.6% at $2,000/mo from Nov 2025, $100,000 @ 0% at $4,000/mo from May 2025)
           accrue interest from their first installment, only their interest is a cost, and any unpaid balance is repaid from the sale; SSD on higher of price or market value.
