@@ -123,7 +123,7 @@ export default function App() {
   const [legalSell, setLegalSell] = useState(3000);
   const [taxMo, setTaxMo] = useState(200);
   const [priceStr, setPriceStr] = useState("");
-  const [extendRent, setExtendRent] = useState(false); // +12 months of income
+  const [extendRent, setExtendRent] = useState(true); // +12 months of income
   const incomeMonths = INCOME_MONTHS + (extendRent ? INCOME_EXT_MONTHS : 0);
 
   const commRate = (commPct / 100) * 1.09; // + 9% GST
